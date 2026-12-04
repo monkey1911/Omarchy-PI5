@@ -1,0 +1,150 @@
+#!/bin/bash
+# Build an Omarchy image for the Raspberry Pi CM5: Pi firmware -> linux-rpi, btrfs root.
+# The first boot asks for language, keyboard and account (Omarchy's deferred provisioning),
+# grows the root to fill the SD card/disk, and makes the machine's own pacman keyring.
+#
+# Run as root on an aarch64 Omarchy machine (packages come from this host's pacman.conf):
+#   sudo ./build-cm5-image.sh [omarchy-cm5.img] [size, default 16G]
+#   KERNEL=linux-rpi-16k sudo ./build-cm5-image.sh   # 16K pages: faster, a few apps break
+set -euo pipefail
+
+IMG=${1:-omarchy-cm5.img}
+SIZE=${2:-16G}
+KERNEL=${KERNEL:-linux-rpi}
+MNT=$(mktemp -d /tmp/omarchy-cm5.XXXXXX)
+LOOP=""
+
+die() { echo "error: $*" >&2; exit 1; }
+
+(( EUID == 0 )) || die "run as root"
+[[ $(uname -m) == aarch64 ]] || die "build on an aarch64 machine (no qemu path here)"
+for cmd in pacstrap arch-chroot sfdisk mkfs.fat mkfs.btrfs losetup omarchy-pkg-defaults; do
+  command -v "$cmd" >/dev/null || die "missing $cmd (pacstrap/arch-chroot: pacman -S arch-install-scripts)"
+done
+[[ -e $IMG ]] && die "$IMG already exists; remove it first"
+
+cleanup() {
+  # gpg-agents from pacstrap (host side) or the chroot keep the image busy, and umount would fail.
+  pkill -f "gpg-agent --homedir $MNT/" 2>/dev/null || true
+  for p in /proc/[0-9]*; do [[ $p/root -ef $MNT ]] && kill "${p#/proc/}" 2>/dev/null || true; done
+  sleep 1
+  umount -R "$MNT" 2>/dev/null || echo "warning: $MNT is still mounted; the image is not cleanly unmounted" >&2
+  [[ -n $LOOP ]] && losetup -d "$LOOP" 2>/dev/null || true
+  rmdir "$MNT" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+# ── Disk: GPT (the Pi 5 bootloader reads it), FAT /boot for the firmware, btrfs root ──
+truncate -s "$SIZE" "$IMG"
+sfdisk -q "$IMG" <<'EOF'
+label: gpt
+size=1GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=boot
+type=B921B045-1DF0-41C3-AF44-4C6F280D3FAE, name=root
+EOF
+LOOP=$(losetup --find --partscan --show "$IMG")
+mkfs.fat -F32 -n BOOT "${LOOP}p1" >/dev/null
+mkfs.btrfs -q -L omarchy "${LOOP}p2"
+# Read UUIDs only after formatting.
+BOOT_UUID=$(blkid -s UUID -o value "${LOOP}p1")
+ROOT_UUID=$(blkid -s UUID -o value "${LOOP}p2")
+
+# Same subvolume layout as an Omarchy ISO (archinstall) install.
+mount "${LOOP}p2" "$MNT"
+for sv in @ @home @log @pkg; do btrfs -q subvolume create "$MNT/$sv"; done
+umount "$MNT"
+
+OPTS=compress=zstd,noatime
+mount -o "$OPTS,subvol=@" "${LOOP}p2" "$MNT"
+mkdir -p "$MNT"/{boot,home,var/log,var/cache/pacman/pkg}
+mount -o "$OPTS,subvol=@home" "${LOOP}p2" "$MNT/home"
+mount -o "$OPTS,subvol=@log" "${LOOP}p2" "$MNT/var/log"
+mount -o "$OPTS,subvol=@pkg" "${LOOP}p2" "$MNT/var/cache/pacman/pkg"
+mount "${LOOP}p1" "$MNT/boot"
+
+# ── Image manifest first, so every Omarchy hook in the chroot sees the CM5, not this host ──
+install -d -m 0755 "$MNT/var/lib/omarchy/image"
+printf 'format=1\nplatform=aarch64\n' >"$MNT/var/lib/omarchy/image/target"
+chmod 0644 "$MNT/var/lib/omarchy/image/target"
+
+# ── Packages ──
+# sudo drops OMARCHY_PATH, and without it the list comes back empty; a plain assignment lets set -e catch that.
+pkg_list=$(OMARCHY_PATH=/usr/share/omarchy omarchy-pkg-defaults aarch64)
+mapfile -t omarchy_pkgs <<<"$pkg_list"
+(( ${#omarchy_pkgs[@]} > 100 )) || die "omarchy-pkg-defaults gave only ${#omarchy_pkgs[@]} packages"
+
+# pacman applies the build host's /etc/pacman.d/hooks to the target, and this host's limine
+# hooks run scripts the image doesn't have; point HookDir at an empty folder instead.
+HOOKDIR=$(mktemp -d)
+PACCONF=$(mktemp)
+sed "/^\[options\]/a HookDir = $HOOKDIR/" /etc/pacman.conf >"$PACCONF"
+pacstrap -C "$PACCONF" -K -c "$MNT" base "$KERNEL" raspberrypi-bootloader firmware-raspberrypi rpi5-eeprom \
+  archlinuxarm-keyring linux-firmware btrfs-progs snapper sudo omarchy "${omarchy_pkgs[@]}"
+rm -rf "$HOOKDIR" "$PACCONF"
+# The stock pacman.conf lists repos pacstrap never synced (aur). Use this host's, as the ISO uses
+# its own, until Omarchy's post-install/pacman.sh writes the target's real one.
+cp /etc/pacman.conf "$MNT/etc/pacman.conf"
+
+# ── System config ──
+cat >"$MNT/etc/fstab" <<EOF
+UUID=$ROOT_UUID  /                      btrfs  $OPTS,subvol=@     0 0
+UUID=$ROOT_UUID  /home                  btrfs  $OPTS,subvol=@home 0 0
+UUID=$ROOT_UUID  /var/log               btrfs  $OPTS,subvol=@log  0 0
+UUID=$ROOT_UUID  /var/cache/pacman/pkg  btrfs  $OPTS,subvol=@pkg  0 0
+UUID=$BOOT_UUID  /boot                  vfat   defaults,umask=0077 0 2
+EOF
+echo omarchy >"$MNT/etc/hostname"
+echo "root=UUID=$ROOT_UUID rootflags=subvol=@ rw rootwait console=serial0,115200 console=tty1 quiet splash" \
+  >"$MNT/boot/cmdline.txt"
+
+# Omarchy's own system setup, user deferred to first boot.
+arch-chroot "$MNT" omarchy-apply-system --defer-provisioning --first-install
+
+# Arm first-boot account setup (what a deferred-provisioning ISO install leaves behind).
+install -d -m 0755 "$MNT/var/lib/omarchy/provisioning"
+touch "$MNT/var/lib/omarchy/provisioning/pending"
+install -m 0644 "$MNT/usr/share/omarchy/install/provisioning/omarchy-provision-owner.service" \
+  "$MNT/etc/systemd/system/omarchy-provision-owner.service"
+arch-chroot "$MNT" systemctl enable omarchy-provision-owner.service
+
+# Grow the root partition and btrfs to fill the SD card (or eMMC/NVMe) on first boot.
+install -Dm755 /dev/stdin "$MNT/usr/local/sbin/cm5-grow-root" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+part=$(findmnt -no SOURCE / | sed 's/\[.*//')
+disk=/dev/$(lsblk -no PKNAME "$part")
+num=$(cat "/sys/class/block/${part#/dev/}/partition")
+sfdisk --relocate gpt-bak-std "$disk"
+echo ", +" | sfdisk --no-reread -N "$num" "$disk"
+partx -u "$disk"
+btrfs filesystem resize max /
+rm -f /etc/cm5-grow-root.pending
+EOF
+cat >"$MNT/etc/systemd/system/cm5-grow-root.service" <<'EOF'
+[Unit]
+Description=Grow the root partition to fill the disk (first boot)
+ConditionPathExists=/etc/cm5-grow-root.pending
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cm5-grow-root
+
+[Install]
+WantedBy=multi-user.target
+EOF
+touch "$MNT/etc/cm5-grow-root.pending"
+arch-chroot "$MNT" systemctl enable cm5-grow-root.service
+
+arch-chroot "$MNT" mkinitcpio -P
+
+# ── Per-machine state must not ship in the image ──
+# post-install/pacman.sh already asked first boot for the pacman keyring; drop pacstrap's.
+rm -rf "$MNT/etc/pacman.d/gnupg"
+rm -f "$MNT/etc/machine-id"
+arch-chroot "$MNT" systemctl mask systemd-firstboot.service  # Omarchy's own first boot asks instead
+rm -rf "$MNT/var/cache/pacman/pkg/"*
+
+sync
+echo "Built $IMG ($KERNEL). Write it to the CM5's NVMe (or another disk), checking the device with lsblk first:"
+echo "  dd if=$IMG of=/dev/sdX bs=4M status=progress conv=fsync"
+echo "Booting from the SD slot failed on the one CM5 tested (see README)."
