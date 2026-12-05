@@ -6,7 +6,7 @@ These notes are for working on this repo, or on the CM5 running the image it bui
 
 - **Hardware:** a CM5 Lite (8 GB, Wi-Fi, no eMMC, BCM2712 D0) in an Argon40 ONE UP laptop.
 - **What it runs:** Omarchy from this image, installed on the NVMe. It boots straight from there.
-- **EEPROM `BOOT_ORDER`:** `0xf416`, which tries NVMe, then SD, then USB. It was `0xf614` (USB, SD, NVMe) until 2026-12-04, when every boot waited for USB and SD to time out first. The bootloader is the 2026-11-29 release, which has a known bug: booting from NVMe or USB can hang while loading the kernel or initramfs, mostly after a power cycle (rpi-eeprom#931). If a boot hangs, power-cycle. The fix is the 2026-12-02 release, Raspberry Pi's default since that day; Arch Linux ARM's `rpi5-eeprom` was still `20261129-2` on 2026-12-04. Update with `sudo rpi-eeprom-update -a` once the package catches up.
+- **EEPROM `BOOT_ORDER`:** `0xf416`, which tries NVMe, then SD, then USB. It was `0xf614` (USB, SD, NVMe) until 2026-12-04, when every boot waited for USB and SD to time out first. The bootloader is the 2026-12-02 release (build `Wed Dec 2 07:14:07 UTC 2026`), applied 2026-12-04 by hand from raspberrypi/rpi-eeprom `firmware-2712/default/pieeprom-2026-12-02.bin` (git blob `fcde9c96…`) with this machine's config, through `rpi-eeprom-update -d -f`. It fixes the 2026-11-29 release's NVMe/USB boot hang (rpi-eeprom#931) and gives SD cards 1 s to power up. Arch Linux ARM's `rpi5-eeprom` was still `20261129-2` then, so `rpi-eeprom-update` reports the running bootloader as newer than its LATEST; that's expected, and it won't downgrade.
 - **No serial adapter.** Diagnose from the journal, and from `vclog -m` (Raspberry Pi's bootloader log), if it's installed.
 
 ## How it boots
