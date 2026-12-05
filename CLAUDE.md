@@ -36,28 +36,12 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
 
 ## Open items
 
-- **`brcmfmac` noise and Wi-Fi drops:** `brcmf_set_channel … reason -52` in the log. The messages are harmless: the chip refuses 5 GHz channels 34, 38, 42 and 46 (chanspecs `0xd022`, `0xd026`, `0xd02a`, `0xd02e`) during a full rescan. They only appear after the Wi-Fi has dropped, though. The access point (multi-radio, 802.11v steering) sends BSS transition requests, `brcmfmac` can't answer them (`brcmf_p2p_send_action_frame: Unknown Frame: category 0xa, action 0x8`), and the connection drops for a few seconds. That's the real problem, and it's still open. **Test in progress (2026-12-04): setting the chip's country.** See below.
+- **Wi-Fi drops:** the access point (multi-radio, 802.11v steering) sends BSS transition requests, `brcmfmac` can't answer them (`brcmf_p2p_send_action_frame: Unknown Frame: category 0xa, action 0x8`), and the connection drops for a few seconds, several times in the first minutes after boot. To try: turn off BSS transition or band steering on the access point, or turn off the chip's own roaming (`brcmfmac` `roamoff=1`).
+  - The `brcmf_set_channel … reason -52` lines that follow each drop are harmless: during the rescan the chip refuses 5 GHz channels 34, 38, 42 and 46 (chanspecs `0xd022` to `0xd02e`). The kernel offers them because the chip's firmware never learns the country (`iw reg get` shows `phy#0` as `country 99`).
+  - **Setting `ccode=US` in the chip's NVRAM file doesn't work** (tried 2026-12-04). The Raspberry Pi kernel logs `brcmfmac: intercepting ccode=US`, and the channels and messages stay. The only route left is a device-tree overlay with `brcm,ccode-map-trivial`, which is a boot change, for log noise only. Not worth it.
+  - The NVRAM file the driver loads is `/usr/lib/firmware/updates/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.txt`, a symlink owned by `firmware-raspberrypi`. Don't replace it; check any firmware file with `pacman -Qo` before changing it.
 - **Battery status:** use Jeff Curless's driver, https://github.com/JeffCurless/argon-oneup (`battery/`). It's a kernel module, `oneUpPower.ko`, that reports the battery and AC power through `/sys/class/power_supply/` and shuts down cleanly when the battery runs low. Its installer only knows Debian- and Fedora-style systems. On this Arch install, build it against `linux-rpi-headers`, preferably through DKMS so it's rebuilt on every kernel update; the repo's battery README covers DKMS. Its `config/` snippets assume `/boot/firmware/config.txt`; here that file is `/boot/config.txt`.
 - **The SD boot failure,** if booting from SD ever matters.
-
-## In progress: the Wi-Fi chip's country
-
-Linux's regulatory country is `US`, but the CYW43455's firmware never learns it: the CM5's NVRAM file has no `ccode`, and the device tree has no `brcm,ccode-map`. So the firmware uses its default (`iw reg get` shows `phy#0` as `country 99`) and offers channels 34 to 46.
-
-The change being tested is an NVRAM copy with `ccode=US` and `regrev=0` appended, at:
-
-`/usr/lib/firmware/updates/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.txt`
-
-The kernel checks `/usr/lib/firmware/updates/` before the normal folder, and no package owns the file. The original is `/usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.txt` (a symlink into `linux-firmware`'s Pi 4 file), and it is unchanged.
-
-**If the Wi-Fi breaks, revert it** at the laptop's own keyboard:
-
-```
-sudo rm '/usr/lib/firmware/updates/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.txt'
-sudo reboot
-```
-
-That only affects Wi-Fi, never booting. To check whether the change worked: Wi-Fi connects, `iw phy phy0 info` no longer lists 5170 to 5230 MHz (channels 34 to 46) as usable, and `journalctl -k | grep 'reason -52'` stays empty even after the Wi-Fi drops. It's not expected to stop the drops caused by the access point's steering. If it works, move it into the build script and drop this section.
 
 ## Rules
 

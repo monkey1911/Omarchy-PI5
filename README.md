@@ -68,7 +68,7 @@ The next reboot after that goes back to Raspberry Pi OS.
 - **The microSD slot doesn't boot** on the tested ONE UP. The screen shows stripes, then goes black, and the ONE UP powers itself off after about 90 seconds. This happened with any kernel, including Raspberry Pi OS's full boot files copied onto the card. The cause is unknown.
 - **The bootloader may not start some USB flash drives.** Linux can still read them once it's running.
 - **From a slow USB drive, the first desktop may stay black, showing only the mouse cursor, until you click.** From the NVMe it comes up normally.
-- **Harmless log noise:** `brcmfmac: brcmf_set_channel … reason -52`.
+- **Wi-Fi can drop for a few seconds** when the access point steers clients between its radios (802.11v BSS transition). The Wi-Fi driver can't answer those requests. After each drop, the log shows harmless `brcmfmac: brcmf_set_channel … reason -52` lines.
 - **Omarchy's boot backend is "none" on this image.** So there's no Limine snapshot boot menu. Kernel updates install straight into `/boot`, the FAT partition the firmware reads.
 
 ## Why not UEFI?
