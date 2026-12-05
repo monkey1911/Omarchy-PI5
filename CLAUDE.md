@@ -6,7 +6,7 @@ These notes are for working on this repo, or on the CM5 running the image it bui
 
 - **Hardware:** a CM5 Lite (8 GB, Wi-Fi, no eMMC, BCM2712 D0) in an Argon40 ONE UP laptop.
 - **What it runs:** Omarchy from this image, installed on the NVMe. It boots straight from there.
-- **EEPROM `BOOT_ORDER`:** `0xf614`, which tries USB, then SD, then NVMe. So every boot waits for USB and SD to time out first.
+- **EEPROM `BOOT_ORDER`:** `0xf416`, which tries NVMe, then SD, then USB. It was `0xf614` (USB, SD, NVMe) until 2026-12-04, when every boot waited for USB and SD to time out first. The bootloader is the 2026-11-29 release.
 - **No serial adapter.** Diagnose from the journal, and from `vclog -m` (Raspberry Pi's bootloader log), if it's installed.
 
 ## How it boots
@@ -35,7 +35,6 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
 
 ## Open items
 
-- **`BOOT_ORDER`:** put NVMe first, to skip the USB and SD timeouts.
 - **`ddcutil` errors:** it gets `EACCES` on `/dev/i2c-*`. Omarchy has a rule for the Pi 4 and none for the Pi 5.
 - **`brcmfmac` noise:** `brcmf_set_channel … reason -52` in the log. The Wi-Fi country is set (`US`), so this is probably harmless.
 - **Battery status:** use Jeff Curless's driver, https://github.com/JeffCurless/argon-oneup (`battery/`). It's a kernel module, `oneUpPower.ko`, that reports the battery and AC power through `/sys/class/power_supply/` and shuts down cleanly when the battery runs low. Its installer only knows Debian- and Fedora-style systems. On this Arch install, build it against `linux-rpi-headers`, preferably through DKMS so it's rebuilt on every kernel update; the repo's battery README covers DKMS. Its `config/` snippets assume `/boot/firmware/config.txt`; here that file is `/boot/config.txt`.

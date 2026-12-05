@@ -41,7 +41,11 @@ sudo dd if=omarchy-cm5.img of=/dev/nvme0n1 bs=4M status=progress conv=fsync
 
 Disconnect any other disk holding this same image before booting. Both carry the same root filesystem UUID.
 
-The CM5's bootloader must try NVMe in its `BOOT_ORDER`, as `rpi-eeprom-config` shows it. Raspberry Pi OS's default for the CM5 includes it.
+The CM5's bootloader must try NVMe in its `BOOT_ORDER`, as `rpi-eeprom-config` shows it. Raspberry Pi OS's default for the CM5 includes it. To boot faster, put NVMe first, so the bootloader doesn't wait for USB and SD to time out. `BOOT_ORDER` is read right to left, so `0xf416` tries NVMe, then SD, then USB:
+
+```
+sudo rpi-eeprom-config --edit             # set BOOT_ORDER=0xf416, then reboot
+```
 
 ### Trying it without erasing anything
 
