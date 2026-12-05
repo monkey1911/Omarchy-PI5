@@ -14,6 +14,7 @@ These notes are for working on this repo, or on the CM5 running the image it bui
 - **No UEFI, no Limine.** The Pi firmware reads the FAT partition mounted at `/boot`: `config.txt`, `cmdline.txt`, `kernel8.img` from `linux-rpi`, the device trees and overlays. `omarchy-boot-backend` reports `none`.
 - **`linux-rpi` owns `config.txt` and `cmdline.txt`** and lists them in its backup array. After an update, look for `.pacnew` files rather than assuming your edits were overwritten.
 - **The screen:** the ONE UP's panel (BOE) is on `HDMI-A-2`, and there's no `/sys/class/backlight`. Brightness goes over DDC/CI on `/dev/i2c-14`, through Omarchy's `omarchy-brightness-display-ddc`. That needs `/etc/udev/rules.d/70-raspberry-pi-5-ddc.rules` (written by the build script), because Omarchy ships the equivalent rule for the Pi 4 only. Sent upstream as omacom/omarchy#21736 (branch `pi5-ddc-access` on the user's fork, cloned at `~/Projects/omarchy`); once it merges, the build script can drop its copy.
+- **The battery** (installed 2026-12-04, following `docs/battery-driver.pdf`): `dtparam=i2c_arm=on` in `/boot/config.txt` gives `/dev/i2c-1`. The driver is `oneUpPower` v1.0.9 from `~/Projects/argon-oneup`, built with DKMS as `oneUpPower/1.0`, with `soc_shutdown=0` in `/etc/modprobe.d/oneUpPower.conf`. `oneup-battery.timer` runs `/usr/local/bin/oneup-battery-attach` 90 s after boot, which declares the gauge on `i2c-1` at `0x64`; `BAT0` and `AC0` then appear in `/sys/class/power_supply/`. No overlay, and nothing loads the module at boot. `setupdkms` writes `/etc/modules`, which Arch doesn't read; it was deleted.
 - **Root:** Btrfs, mounted by UUID with `rootflags=subvol=@`. The subvolumes are `@`, `@home`, `@log` and `@pkg`.
 
 ## Testing boot changes safely
@@ -24,7 +25,7 @@ There's no boot menu, so a bad `config.txt`, kernel or device tree can leave the
 2. Write `/boot/tryboot.txt` with `os_prefix=<subfolder>/` followed by the config to test.
 3. Run `sudo reboot '0 tryboot'`.
 
-The next boot after that uses the normal config again. This worked from Raspberry Pi OS. It hasn't been tried from Omarchy yet.
+The next boot after that uses the normal config again. This works from Omarchy too (2026-12-04): `sudo systemctl reboot --reboot-argument='0 tryboot'`. `os_prefix` is only needed when testing other kernel or device-tree files; to test a `config.txt` change alone, `tryboot.txt` can be a full copy of `config.txt` with the change. `/sys/firmware/devicetree/base/chosen/bootloader/tryboot` reads `1` during a tryboot.
 
 Don't put comments after values in `config.txt` (`key=value  # note`). Put comments on their own line.
 
@@ -42,12 +43,11 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
   - The `brcmf_set_channel … reason -52` lines are tracked in raspberrypi/linux#6049; a fix to brcmfmac's regulatory notifier was under review there on 2026-12-04. They're harmless: during the rescan the chip refuses 5 GHz channels 34, 38, 42 and 46 (chanspecs `0xd022` to `0xd02e`). The kernel offers them because the chip's firmware never learns the country (`iw reg get` shows `phy#0` as `country 99`).
   - **Setting `ccode=US` in the chip's NVRAM file doesn't work** (tried 2026-12-04). The Raspberry Pi kernel logs `brcmfmac: intercepting ccode=US`, and the channels and messages stay. The only route left is a device-tree overlay with `brcm,ccode-map-trivial`, which is a boot change, for log noise only. Not worth it.
   - The NVRAM file the driver loads is `/usr/lib/firmware/updates/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.txt`, a symlink owned by `firmware-raspberrypi`. Don't replace it; check any firmware file with `pacman -Qo` before changing it.
-- **Battery status:** use Jeff Curless's driver, https://github.com/JeffCurless/argon-oneup (`battery/`), a kernel module, `oneUpPower.ko`, that reports the battery and AC power through `/sys/class/power_supply/`. **Follow `docs/battery-driver.pdf`, not the upstream installer.** It's a tested install on this same ONE UP (2 October 2026, then an SD-booted Omarchy Pi install, kernel 6.18.53). In short:
-  - **Attaching the driver early in boot hard-freezes the machine.** Bands or a black screen, then a power-off one to three minutes later, with nothing in the journal. This happened with the upstream overlay and with a service attaching at 6 s. The cause is unknown.
-  - **What works:** build with DKMS (`base-devel dkms linux-rpi-headers git`, then `battery/setupdkms`), set `dtparam=i2c_arm=on` in `/boot/config.txt`, and don't use the upstream overlay or load the module at boot. A systemd timer attaches the fuel gauge (CW2217, `i2c-1`, address `0x64`) through `new_device` 90 s after boot. A guard file in `/var/lib/oneup-battery.pending` skips the attach if the previous one never finished.
-  - **The driver's low-battery shutdown was turned off** (`options oneUpPower soc_shutdown=0`) while it proved itself.
-  - **Upstream doesn't fit Arch:** its installer rejects the distro, its paths are `/boot/firmware/…` (here `/boot/…`), and it autoloads through `/etc/modules`, which systemd on Arch doesn't read.
-  - **What's different now:** the kernel is 6.18.65, and the boot partition is on the NVMe inside the laptop. The PDF's last-resort recovery, adding `module_blacklist=oneUpPower` to `cmdline.txt` from another computer, now needs the NVMe in a USB enclosure. Make the `config.txt` change through `tryboot` first, and have a way to reach the NVMe before trying anything that attaches the driver early.
+- **Battery, follow-ups:** the driver works (see "The machine"). Still open:
+  - Is the early-attach freeze still there with v1.0.9? The driver was rewritten since October's v1.0.5 (deferred work instead of a kernel thread), so a shorter delay may now be safe. Test only with a way to reach the NVMe from another computer: the PDF's last-resort fix (`module_blacklist=oneUpPower` in `cmdline.txt`) needs it in a USB enclosure.
+  - Charger detection at 100 %: the first attach logged `AC Power is not connected at boot`.
+  - The low-battery shutdown is still off (`soc_shutdown=0`).
+  - Whether the build script should set up the battery for ONE UP images.
 - **The SD boot failure,** if booting from SD ever matters.
 
 ## Rules
