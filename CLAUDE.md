@@ -48,6 +48,7 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
   - Charger detection at 100 %: with the charger plugged in and the battery full, the attach logs `AC Power is not connected at boot` and `AC0/online` reads 0, as in the PDF. Unplugging and replugging corrects it (`AC Power is connected.`, `BAT0` Full, UPower fully-charged). The driver infers the charger from current into the battery, and a full battery draws none.
   - The low-battery shutdown is still off (`soc_shutdown=0`).
   - Whether the build script should set up the battery for ONE UP images.
+- **`xdg-desktop-portal-hyprland` crashes at login** (SIGSEGV, UID 964 `greeter`): the login screen's own portal crashes inside `exit()` when its Hyprland shuts down at login, about 0.2 s before the user session opens. It happened at 4 of 5 logins on 2026-12-04. It's harmless (the user session's portal is a separate process), and the crash dumps are root-only. It matches hyprwm/xdg-desktop-portal-hyprland#453 (1.5.0's exit-time segfault; a tested fix is posted there but not merged). Wait for a release with the fix; nothing to report.
 - **The SD boot failure,** if booting from SD ever matters.
 
 ## Rules
