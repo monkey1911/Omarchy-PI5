@@ -10,7 +10,7 @@ On first boot the image:
 ## Tested on
 
 One CM5 Lite (8 GB, Wi-Fi, no eMMC) in an Argon40 ONE UP laptop:
-- **Works:** booting straight from the NVMe, the desktop (Hyprland at 1920×1200), the keyboard and trackpad, and Wi-Fi.
+- **Works:** booting straight from the NVMe, the desktop (Hyprland at 1920×1200), the keyboard and trackpad, Wi-Fi, and the screen's brightness keys.
 - **Fails:** booting from the microSD slot. See [Known issues](#known-issues).
 
 Other CM5 carriers and the Raspberry Pi 5 board use the same chip, so they should work, but nobody has tried them yet. Reports are welcome.
@@ -68,9 +68,7 @@ The next reboot after that goes back to Raspberry Pi OS.
 - **The microSD slot doesn't boot** on the tested ONE UP. The screen shows stripes, then goes black, and the ONE UP powers itself off after about 90 seconds. This happened with any kernel, including Raspberry Pi OS's full boot files copied onto the card. The cause is unknown.
 - **The bootloader may not start some USB flash drives.** Linux can still read them once it's running.
 - **From a slow USB drive, the first desktop may stay black, showing only the mouse cursor, until you click.** From the NVMe it comes up normally.
-- **Harmless log noise:**
-  - `brcmfmac: brcmf_set_channel … reason -52`
-  - `ddcutil … /dev/i2c-* … EACCES`
+- **Harmless log noise:** `brcmfmac: brcmf_set_channel … reason -52`.
 - **Omarchy's boot backend is "none" on this image.** So there's no Limine snapshot boot menu. Kernel updates install straight into `/boot`, the FAT partition the firmware reads.
 
 ## Why not UEFI?

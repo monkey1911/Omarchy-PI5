@@ -13,6 +13,7 @@ These notes are for working on this repo, or on the CM5 running the image it bui
 
 - **No UEFI, no Limine.** The Pi firmware reads the FAT partition mounted at `/boot`: `config.txt`, `cmdline.txt`, `kernel8.img` from `linux-rpi`, the device trees and overlays. `omarchy-boot-backend` reports `none`.
 - **`linux-rpi` owns `config.txt` and `cmdline.txt`** and lists them in its backup array. After an update, look for `.pacnew` files rather than assuming your edits were overwritten.
+- **The screen:** the ONE UP's panel (BOE) is on `HDMI-A-2`, and there's no `/sys/class/backlight`. Brightness goes over DDC/CI on `/dev/i2c-14`, through Omarchy's `omarchy-brightness-display-ddc`. That needs `/etc/udev/rules.d/70-raspberry-pi-5-ddc.rules` (written by the build script), because Omarchy ships the equivalent rule for the Pi 4 only.
 - **Root:** Btrfs, mounted by UUID with `rootflags=subvol=@`. The subvolumes are `@`, `@home`, `@log` and `@pkg`.
 
 ## Testing boot changes safely
@@ -35,7 +36,6 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
 
 ## Open items
 
-- **`ddcutil` errors:** it gets `EACCES` on `/dev/i2c-*`. Omarchy has a rule for the Pi 4 and none for the Pi 5.
 - **`brcmfmac` noise:** `brcmf_set_channel … reason -52` in the log. The Wi-Fi country is set (`US`), so this is probably harmless.
 - **Battery status:** use Jeff Curless's driver, https://github.com/JeffCurless/argon-oneup (`battery/`). It's a kernel module, `oneUpPower.ko`, that reports the battery and AC power through `/sys/class/power_supply/` and shuts down cleanly when the battery runs low. Its installer only knows Debian- and Fedora-style systems. On this Arch install, build it against `linux-rpi-headers`, preferably through DKMS so it's rebuilt on every kernel update; the repo's battery README covers DKMS. Its `config/` snippets assume `/boot/firmware/config.txt`; here that file is `/boot/config.txt`.
 - **The SD boot failure,** if booting from SD ever matters.

@@ -135,6 +135,15 @@ EOF
 touch "$MNT/etc/cm5-grow-root.pending"
 arch-chroot "$MNT" systemctl enable cm5-grow-root.service
 
+# The BCM2712's two HDMI DDC buses, for the active desktop user, so the brightness keys can set
+# an external monitor's brightness over DDC/CI. Omarchy ships this rule for the Pi 4 only, and
+# ddcutil's own rule only matches PCI display controllers, so ddcutil fails with EACCES.
+install -Dm644 /dev/stdin "$MNT/etc/udev/rules.d/70-raspberry-pi-5-ddc.rules" <<'EOF'
+# The BCM2712's (Pi 5, CM5) two HDMI DDC buses, for the active desktop user. Only these two.
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", SUBSYSTEMS=="platform", DRIVERS=="brcmstb-i2c", KERNELS=="107d508200.i2c", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", SUBSYSTEMS=="platform", DRIVERS=="brcmstb-i2c", KERNELS=="107d508280.i2c", TAG+="uaccess"
+EOF
+
 arch-chroot "$MNT" mkinitcpio -P
 
 # ── Per-machine state must not ship in the image ──
