@@ -35,10 +35,10 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
 
 ## Open items
 
-- **Battery status:** the ONE UP's battery driver.
-- **`ddcutil` errors:** it gets `EACCES` on `/dev/i2c-*`. Omarchy has a rule for the Pi 4 and none for the Pi 5.
 - **`BOOT_ORDER`:** put NVMe first, to skip the USB and SD timeouts.
+- **`ddcutil` errors:** it gets `EACCES` on `/dev/i2c-*`. Omarchy has a rule for the Pi 4 and none for the Pi 5.
 - **`brcmfmac` noise:** `brcmf_set_channel … reason -52` in the log. The Wi-Fi country is set (`US`), so this is probably harmless.
+- **Battery status:** the ONE UP's battery driver.
 - **The SD boot failure,** if booting from SD ever matters.
 
 ## Rules
