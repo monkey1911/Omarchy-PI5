@@ -45,7 +45,7 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
   - The NVRAM file the driver loads is `/usr/lib/firmware/updates/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.txt`, a symlink owned by `firmware-raspberrypi`. Don't replace it; check any firmware file with `pacman -Qo` before changing it.
 - **Battery, follow-ups:** the driver works (see "The machine"). Still open:
   - Is the early-attach freeze still there with v1.0.9? The driver was rewritten since October's v1.0.5 (deferred work instead of a kernel thread), so a shorter delay may now be safe. Test only with a way to reach the NVMe from another computer: the PDF's last-resort fix (`module_blacklist=oneUpPower` in `cmdline.txt`) needs it in a USB enclosure.
-  - Charger detection at 100 %: the first attach logged `AC Power is not connected at boot`.
+  - Charger detection at 100 %: with the charger plugged in and the battery full, the attach logs `AC Power is not connected at boot` and `AC0/online` reads 0, as in the PDF. Unplugging and replugging corrects it (`AC Power is connected.`, `BAT0` Full, UPower fully-charged). The driver infers the charger from current into the battery, and a full battery draws none.
   - The low-battery shutdown is still off (`soc_shutdown=0`).
   - Whether the build script should set up the battery for ONE UP images.
 - **The SD boot failure,** if booting from SD ever matters.
