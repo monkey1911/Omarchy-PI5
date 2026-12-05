@@ -38,7 +38,7 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
 - **`BOOT_ORDER`:** put NVMe first, to skip the USB and SD timeouts.
 - **`ddcutil` errors:** it gets `EACCES` on `/dev/i2c-*`. Omarchy has a rule for the Pi 4 and none for the Pi 5.
 - **`brcmfmac` noise:** `brcmf_set_channel … reason -52` in the log. The Wi-Fi country is set (`US`), so this is probably harmless.
-- **Battery status:** the ONE UP's battery driver.
+- **Battery status:** use Jeff Curless's driver, https://github.com/JeffCurless/argon-oneup (`battery/`). It's a kernel module, `oneUpPower.ko`, that reports the battery and AC power through `/sys/class/power_supply/` and shuts down cleanly when the battery runs low. Its installer only knows Debian- and Fedora-style systems. On this Arch install, build it against `linux-rpi-headers`, preferably through DKMS so it's rebuilt on every kernel update; the repo's battery README covers DKMS. Its `config/` snippets assume `/boot/firmware/config.txt`; here that file is `/boot/config.txt`.
 - **The SD boot failure,** if booting from SD ever matters.
 
 ## Rules
