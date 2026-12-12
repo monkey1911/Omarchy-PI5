@@ -24,14 +24,15 @@ sudo pacman -S --needed arch-install-scripts
 sudo ./build-cm5-image.sh                  # omarchy-cm5.img, 16 GiB
 sudo ./build-cm5-image.sh my.img 8G        # another name or size
 KERNEL=linux-rpi-16k sudo ./build-cm5-image.sh   # 16K-page kernel: faster, a few apps break
-ONEUP=1 sudo ./build-cm5-image.sh          # with Argon40 ONE UP battery support
+ONEUP=1 sudo ./build-cm5-image.sh          # with Argon40 ONE UP support
 ```
 
-The script asks whether to add **Argon40 ONE UP battery support** (default no); `ONEUP=1` or `ONEUP=0` answers in advance, and without a terminal to ask on it leaves it out. With it, the image:
+The script asks whether to add **Argon40 ONE UP support** (default no); `ONEUP=1` or `ONEUP=0` answers in advance, and without a terminal to ask on it leaves it out. With it, the image:
 - turns on the I2C bus the battery's fuel gauge sits on (`dtparam=i2c_arm=on`),
 - builds [Jeff Curless's battery driver](https://github.com/JeffCurless/argon-oneup) with DKMS, so it's rebuilt on kernel updates,
 - attaches the driver 90 seconds after boot, from a systemd timer. Attaching it early in boot froze the ONE UP, so nothing loads it at boot. [docs/battery-driver.pdf](docs/battery-driver.pdf) has the details.
-- shuts down cleanly when the battery drops below 5 % while unplugged (`soc_shutdown` in `/etc/modprobe.d/oneUpPower.conf`).
+- shuts down cleanly when the battery drops below 5 % while unplugged (`soc_shutdown` in `/etc/modprobe.d/oneUpPower.conf`),
+- switches the Wi-Fi to the case's antenna (`dtparam=ant2`). The ONE UP's metal case blocks the CM5's own antenna.
 
 The battery then appears in the top bar about 90 seconds after boot. Fetching the driver needs `git` on the build machine. Only say yes for a ONE UP: the I2C bus uses GPIO 2 and 3, which other carriers may use for something else.
 

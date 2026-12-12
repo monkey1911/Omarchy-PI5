@@ -6,7 +6,7 @@
 # Run as root on an aarch64 Omarchy machine (packages come from this host's pacman.conf):
 #   sudo ./build-cm5-image.sh [omarchy-cm5.img] [size, default 16G]
 #   KERNEL=linux-rpi-16k sudo ./build-cm5-image.sh   # 16K pages: faster, a few apps break
-#   ONEUP=1 sudo ./build-cm5-image.sh   # Argon40 ONE UP battery support; ONEUP=0 for none (else it asks, default no)
+#   ONEUP=1 sudo ./build-cm5-image.sh   # Argon40 ONE UP support (battery, case Wi-Fi antenna); ONEUP=0 for none (else it asks, default no)
 set -euo pipefail
 
 IMG=${1:-omarchy-cm5.img}
@@ -29,9 +29,9 @@ for cmd in pacstrap arch-chroot sfdisk mkfs.fat mkfs.btrfs losetup omarchy-pkg-d
 done
 [[ -e $IMG ]] && die "$IMG already exists; remove it first"
 
-# Argon40 ONE UP: battery driver, I2C bus and a delayed attach (see docs/battery-driver.pdf).
+# Argon40 ONE UP: battery driver, I2C bus, a delayed attach and the case antenna (see docs/battery-driver.pdf).
 if [[ -z $ONEUP && -t 0 ]]; then
-  read -r -p "Add Argon40 ONE UP battery support? [y/N] " answer
+  read -r -p "Add Argon40 ONE UP support (battery, case Wi-Fi antenna)? [y/N] " answer
   [[ $answer =~ ^[Yy] ]] && ONEUP=1 || ONEUP=0
 fi
 ONEUP=${ONEUP:-0}
@@ -178,6 +178,10 @@ if [[ $ONEUP == 1 ]]; then
   elif ! grep -q '^dtparam=i2c_arm=on$' "$MNT/boot/config.txt"; then
     printf '\n# Argon40 ONE UP: the battery fuel gauge'"'"'s I2C bus\ndtparam=i2c_arm=on\n' >>"$MNT/boot/config.txt"
   fi
+
+  # The case is metal and blocks the CM5's own antenna; use the case antenna on the CM5's u.FL socket.
+  grep -q '^dtparam=ant2$' "$MNT/boot/config.txt" ||
+    printf '\n# Argon40 ONE UP: the case'"'"'s Wi-Fi antenna (the metal case blocks the CM5'"'"'s own)\ndtparam=ant2\n' >>"$MNT/boot/config.txt"
 
   # The DKMS tree upstream's setupdkms builds, for the image's kernel rather than this host's.
   dkms_dir="$MNT/usr/src/oneUpPower-1.0"
