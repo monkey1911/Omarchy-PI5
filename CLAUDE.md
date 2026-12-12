@@ -55,6 +55,31 @@ Don't put comments after values in `config.txt` (`key=value  # note`). Put comme
 - **`xdg-desktop-portal-hyprland` crashes at login** (SIGSEGV, UID 964 `greeter`): the login screen's own portal crashes inside `exit()` when its Hyprland shuts down at login, about 0.2 s before the user session opens. It happened at 4 of 5 logins on 2026-12-04. It's harmless (the user session's portal is a separate process), and the crash dumps are root-only. It matches hyprwm/xdg-desktop-portal-hyprland#453 (1.5.0's exit-time segfault; a tested fix is posted there but not merged). Wait for a release with the fix; nothing to report.
 - **The SD boot failure,** if booting from SD ever matters.
 
+## In progress: the Pi 5 UEFI firmware on the CM5 (2026-12-11)
+
+Goal: boot Omarchy's own ARM ISO and kernel (`linux-omarchy`) through the UEFI firmware, to test omacom/omarchy#21736 on a D0 with mainline's D0 tree, as its reviewers asked. The NVMe install stays untouched: the firmware is started for one boot through `tryboot`.
+
+- **The firmware:** NumberOneGit/rpi5-uefi, built natively on the SP11 in `~/Projects/rpi5-uefi` (`./build.sh`, about a minute), with `PcdSystemTableMode` set to `2` (Device Tree) in `edk2-platforms/Platform/RaspberryPi/RPi5/RPi5.dsc`, because the firmware can't save settings.
+- **The tree:** mainline's `bcm2712-d-rpi-5-b.dtb`, built from the Linux 7.3.6 tag in `~/Projects/rpi5-uefi/linux-dts`. Its root compatible is `"raspberrypi,5-model-b-d0", "brcm,bcm2712-d0"`, with no plain `brcm,bcm2712`.
+- **On the CM5:** `/boot/RPI_EFI.fd`, `/boot/mainline-bcm2712-d-rpi-5-b.dtb` and `/boot/tryboot.txt`. No package owns them, and the normal boot doesn't read them.
+- **The probe stick:** the 16 GB stick, formatted as a single EFI partition `UEFIPROBE`. It holds the UEFI Shell as `EFI/BOOT/BOOTAA64.EFI` and a `startup.nsh` that writes `uefi-ran.txt` (ver, map, pci) onto the stick and then runs `reset -s`. No screen is needed: if the firmware runs, the laptop turns itself off and the file appears.
+
+**What happened (no serial, no external monitor):**
+
+1. **With `device_tree=mainline-bcm2712-d-rpi-5-b.dtb`, the bootloader refused it:** "does not match compatible string brcm,bcm2712" and "The installed operating system (OS) does not indicate support for Raspberry Pi 5". It then fell back to the other boot modes. `os_check=0` gets past that.
+2. **With `os_check=0`:** a black screen, no power-off, and no file on the stick.
+3. **With the bootloader's usual CM5 tree (no `device_tree=`):** the same.
+4. **With the kernel also moved away from the firmware's memory (`kernel_address=0x10000000`):** the same.
+
+So the bootloader hands over without an error screen, and the firmware never draws anything or boots the stick.
+
+**Next to try:**
+1. A clean boot location: put only the firmware and the CM5 tree in `/boot/uefi/`, with `os_prefix=uefi/`, so the bootloader finds no kernel, as in the official layout.
+2. The project's prebuilt `RPI_EFI.fd` (release `test1`, July 2025), to rule out our native build.
+3. If neither works: the firmware may not support this CM5 or the ONE UP, for example the panel on the second HDMI output. Report it to NumberOneGit/rpi5-uefi.
+
+**Also seen:** the bootloader reports `SD: card detected` with the slot empty. The ONE UP's card-detect line claims a card is there, which may be related to the SD boot failure.
+
 ## Rules
 
 - Writing to a disk (`dd`, `sfdisk`, `mkfs`) needs the device confirmed with `lsblk` and the user's go-ahead first.
